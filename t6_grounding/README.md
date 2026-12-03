@@ -32,6 +32,15 @@ The mock user service runs on `localhost:8041` and provides several rest endpoin
 ### 1. No Grounding — [t1/no_grounding.py](t1/no_grounding.py)
 Direct LLM processing without external knowledge integration.
 
+Run it as a module from the repository root so that the shared `commons` package is importable:
+
+```bash
+python -m t6_grounding.t1.no_grounding
+```
+
+The example uses the DIAL host and `DIAL_KEY` configured in `commons.constants`.
+Its `gpt-4.1-nano-2025-04-14` deployment must be available to your DIAL account.
+
 Open [t1/no_grounding.py](t1/no_grounding.py) and explore how it works:
 - Loads all users into context
 - Processes user batches in parallel
@@ -45,6 +54,15 @@ Open [t1/no_grounding.py](t1/no_grounding.py) and explore how it works:
 ### 2. Input-based Grounding — [t2](t2)
 
 #### API-based — [t2/input_api_based.py](t2/input_api_based.py)
+Run from the repository root:
+
+```bash
+python -m t6_grounding.t2.input_api_based
+```
+
+This example uses `DIAL_KEY` and requires access to the DIAL deployments
+`gpt-4.1-nano-2025-04-14` and `gpt-4o-mini`. Enter `exit` or `quit` to stop.
+
 Open [t2/input_api_based.py](t2/input_api_based.py) and explore how it works:
 - Analyzes query to extract search fields (name, surname, email) using structured output
 - Makes targeted API calls with specific parameters
