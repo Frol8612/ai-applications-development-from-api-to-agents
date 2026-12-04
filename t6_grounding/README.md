@@ -38,6 +38,9 @@ Run it as a module from the repository root so that the shared `commons` package
 python -m t6_grounding.t1.no_grounding
 ```
 
+For the VS Code run button on macOS, open a new integrated terminal after opening the
+repository: the workspace settings add the repository root to `PYTHONPATH`.
+
 The example uses the DIAL host and `DIAL_KEY` configured in `commons.constants`.
 Its `gpt-4.1-nano-2025-04-14` deployment must be available to your DIAL account.
 
@@ -72,6 +75,16 @@ Open [t2/input_api_based.py](t2/input_api_based.py) and explore how it works:
 **Cons:** Requires exact parameter matching, less flexible than semantic search, additional LLM call for parameter extraction
 
 #### Vector-based — [t2/input_vector_based.py](t2/input_vector_based.py)
+Run from the repository root:
+
+```bash
+python -m t6_grounding.t2.input_vector_based
+```
+
+This example uses `DIAL_KEY` and the configured DIAL embeddings deployment and
+`gpt-4.1-mini-2025-04-14` for answers. It creates embeddings at startup, which may incur costs.
+Enter `exit` or `quit` to stop.
+
 Open [t2/input_vector_based.py](t2/input_vector_based.py) and explore how it works:
 - Creates vector embeddings for all users
 - Performs similarity search using FAISS
@@ -84,6 +97,21 @@ Open [t2/input_vector_based.py](t2/input_vector_based.py) and explore how it wor
 
 ### 3. Input-Output Grounding — [t3/in_out_grounding.py](t3/in_out_grounding.py)
 Combines vector search with structured output and real-time data retrieval.
+
+Run from the repository root with User Service running:
+
+```bash
+python -m t6_grounding.t3.in_out_grounding
+```
+
+Uses `DIAL_KEY`, the configured embeddings deployment, and `gpt-4.1-mini-2025-04-14`.
+The in-memory Chroma index embeds only user IDs and `about_me`, in batches of 100.
+Before each search it removes deleted users and embeds only new or changed profiles.
+The model groups the top 10 retrieved profiles by hobby; full user data is then
+fetched from User Service. Unknown IDs and users deleted during the search are
+reported and excluded. Results are printed as JSON mapping hobbies to user lists.
+This is top-k search, not an exhaustive search of all users.
+Enter `exit` or `quit`, or press Ctrl+C to stop.
 
 Open [t3/in_out_grounding.py](t3/in_out_grounding.py) and explore how it works:
 - Uses Chroma vector store for semantic similarity filtering

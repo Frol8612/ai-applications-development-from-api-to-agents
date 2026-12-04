@@ -23,6 +23,7 @@ class UserServiceClient:
         headers = {"Content-Type": "application/json"}
 
         response = requests.get(url=f"{USER_SERVICE_ENDPOINT}/v1/users/{id}", headers=headers)
+        response.raise_for_status()
 
         if response.status_code == 200:
             data = response.json()
