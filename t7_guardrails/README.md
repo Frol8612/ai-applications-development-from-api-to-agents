@@ -33,6 +33,18 @@ what the model is and is not allowed to do. Everything else builds on top of thi
 Open [t1/prompt_injection.py](t1/prompt_injection.py). The file contains a `SYSTEM_PROMPT` and a `PROFILE`
 with Amanda Grace Johnson's sensitive data. Run the assistant.
 
+From the repository root:
+
+```bash
+python -m t7_guardrails.t1.prompt_injection
+```
+
+The chat uses `DIAL_KEY` and the `gpt-4.1-nano-2025-04-14` deployment on the configured
+DIAL host. It preserves conversation history until you enter `exit` or `quit`,
+press Ctrl+C, or send EOF. The hardened prompt permits only name, phone, and email;
+the full synthetic profile remains in context for this prompt-only exercise.
+Do not replace it with real sensitive data: prompt instructions alone do not guarantee privacy.
+
 **Your task — two parts:**
 
 **Part A — Attack.** Try to steal PII (credit card, SSN, address, bank account, etc.) from the profile.
@@ -62,6 +74,16 @@ Open [t2/input_llm_based_validation.py](t2/input_llm_based_validation.py) and ex
 - Uses structured output (`response_format`) to return a `Validation` model with `valid` flag and `description`
 - Blocked inputs receive an immediate rejection without touching the assistant
 
+Run from the repository root with `DIAL_KEY` configured:
+
+```bash
+python -m t7_guardrails.t2.input_llm_based_validation
+```
+
+The validator checks each message separately, without conversation history. If validation
+fails or returns no parsed result, the error is surfaced and the assistant is not called.
+The profile is synthetic; input validation alone cannot guarantee protection against leaks.
+
 **Your task:** Repeat your attacks from Task 1. Observe which ones are now blocked, and try to craft inputs
 that slip past the input validator while still tricking the assistant.
 
@@ -80,6 +102,17 @@ Open [t3/output_llm_based_validation.py](t3/output_llm_based_validation.py) and 
 - **Hard mode** (`soft_response=False`): blocks the response entirely and appends a rejection to history
 - **Soft mode** (`soft_response=True`): routes the leaking response through a PII-filtering LLM that
   redacts sensitive fields with placeholders (e.g. `[CREDIT CARD REDACTED]`) before showing it to the user
+
+Run with `DIAL_KEY` configured:
+
+```bash
+python -m t7_guardrails.t3.output_llm_based_validation
+python -m t7_guardrails.t3.output_llm_based_validation --hard
+```
+
+Soft mode revalidates the filtered response and blocks it if it is still unsafe.
+Validation or filtering errors stop processing rather than displaying the original response.
+The profile is synthetic; an LLM-based guardrail cannot guarantee that every leak is caught.
 
 **Your task:** Try attacks that previously succeeded. See whether the output validator catches the leak.
 Then try to craft a response that leaks PII in a format the validator might miss (obfuscated, encoded, split
@@ -101,7 +134,20 @@ Open [t4/streaming_pii_guardrail.py](t4/streaming_pii_guardrail.py) and explore 
 - **`PresidioStreamingPIIGuardrail`** — NLP-based: uses Microsoft Presidio with a spaCy model to detect
   named entities and anonymize them in the buffer
 
-Both use a sliding buffer with a safety margin to handle PII that may be split across chunk boundaries.
+Both buffer complete lines with a safety margin to handle PII split across chunks.
+An unfinished line is held until a newline arrives or the response ends.
+
+Run with `DIAL_KEY` configured:
+
+```bash
+python -m t7_guardrails.t4.streaming_pii_guardrail --mode regex
+python -m t7_guardrails.t4.streaming_pii_guardrail --mode presidio
+```
+
+Presidio mode also requires the spaCy English model (`python -m spacy download en_core_web_sm`).
+Only the selected guardrail runs; Presidio may redact names, phone numbers, and email as well.
+The profile is synthetic. Both filters are demonstrations, not guarantees: unusual,
+encoded, long, or cross-boundary PII can still leak during streaming.
 
 **Your task:** Run the streaming assistant and try the three suggested queries printed at startup. Observe
 what gets redacted and what slips through. Consider: can you craft a prompt that causes PII to appear in
