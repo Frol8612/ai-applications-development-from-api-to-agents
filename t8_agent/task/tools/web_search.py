@@ -14,22 +14,59 @@ class WebSearchTool(BaseTool):
 
     @property
     def name(self) -> str:
-        #TODO: Provide tool name as `web_search_tool`
-        raise NotImplementedError()
+        return "web_search_tool"
 
     @property
     def description(self) -> str:
-        #TODO: Provide description of this tool
-        raise NotImplementedError()
+        return "Perform a web search using the OpenAI web search tool."
 
     @property
     def input_schema(self) -> dict[str, Any]:
-        #TODO: Provide tool params Schema (it applies `request` string to search by)
-        raise NotImplementedError()
+        return {
+            "type": "object",
+            "properties": {
+                "request": {"type": "string", "description": "The search query"}
+            },
+            "required": ["request"]
+        }
 
     def execute(self, arguments: dict[str, Any]) -> str:
-        #TODO:
-        # https://developers.openai.com/api/docs/guides/tools-web-search
-        # 1. Make POST call to `gpt-5.2` with request "tools": [{"type": "web_search"}],
-        # 4. Check if response status is 200 and if yes then return message content, otherwise return `f"Error: {response.status_code} {response.text}"`
-        raise NotImplementedError()
+        request = arguments.get("request")
+        if not isinstance(request, str) or not request.strip():
+            return "Error: A non-empty search request is required."
+
+        try:
+            response = requests.post(
+                url=f"{self.__endpoint}/responses",
+                headers={
+                    "Authorization": self.__api_key,
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "model": "gpt-5.2",
+                    "tools": [{"type": "web_search"}],
+                    "input": request,
+                },
+                timeout=60,
+            )
+        except requests.RequestException as error:
+            return f"Error while performing web search: {error}"
+
+        if response.status_code != 200:
+            return f"Error: {response.status_code} {response.text}"
+
+        try:
+            data = response.json()
+        except requests.exceptions.JSONDecodeError as error:
+            return f"Error: Invalid JSON response from web search: {error}"
+
+        output_text = [
+            content.get("text", "")
+            for item in data.get("output", [])
+            if item.get("type") == "message"
+            for content in item.get("content", [])
+            if content.get("type") == "output_text"
+        ]
+        if not output_text:
+            return "Error: No output text found in web search response."
+        return "\n".join(output_text)
