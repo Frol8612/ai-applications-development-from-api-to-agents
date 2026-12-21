@@ -11,9 +11,10 @@ class UserServiceClient:
     def __user_to_string(self, user: dict[str, Any]):
         user_str = "```\n"
         for key, value in user.items():
-            user_str += f"  {key}: {value}\n"
+            if key != "credit_card":
+                user_str += f"  {key}: {value}\n"
         user_str += "```\n"
-
+    
         return user_str
 
     def __users_to_string(self, users: list[dict[str, Any]]):
