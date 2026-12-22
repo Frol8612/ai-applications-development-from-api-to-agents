@@ -67,3 +67,12 @@ class MCPClient:
 
         return content
 
+
+    async def close(self) -> None:
+        try:
+            if self._session_context is not None:
+                await self._session_context.__aexit__(None, None, None)
+        finally:
+            if self._streams_context is not None:
+                await self._streams_context.__aexit__(None, None, None)
+
