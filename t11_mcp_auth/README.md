@@ -232,13 +232,16 @@ The client should:
 
 ### 4. Run the Agent with OAuth
 
-Open [agent/app.py](agent/app.py), switch to `OauthHttpMCPClient`:
+Start the OAuth server and run the agent with `--oauth` from the repository root:
 
-```python
-async with OauthHttpMCPClient(mcp_server_url="http://localhost:8008/mcp") as mcp_client:
+```bash
+python -m t11_mcp_auth.mcp_server.oauth_mcp_server
+# In another terminal:
+python -m t11_mcp_auth.agent.app --oauth
 ```
 
-Run [agent/app.py](agent/app.py). A browser window will open for Keycloak login.
+The default agent command without `--oauth` continues to use API-key authentication.
+A browser window will open for Keycloak login.
 
 **Test with both users:**
 

@@ -12,8 +12,12 @@ class APIKeyMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next):
-        #TODO:
-        # 1. Read the `X-API-Key` header from `request.headers`
-        # 2. If it doesn't match `API_KEY` — return a 401 `JSONResponse` with an error message
-        # 3. Otherwise pass the request to the next handler and return its response
-        raise NotImplementedError()
+        api_key = request.headers.get("X-API-Key")
+    
+        if api_key != API_KEY:
+            return JSONResponse(
+                status_code=401,
+                content={"error": "Invalid or missing API key"},
+            )
+    
+        return await call_next(request)

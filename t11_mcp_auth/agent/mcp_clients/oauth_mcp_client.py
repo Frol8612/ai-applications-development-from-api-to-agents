@@ -1,3 +1,4 @@
+from contextlib import AsyncExitStack
 from typing import Any
 
 import httpx
@@ -18,7 +19,7 @@ class OauthHttpMCPClient(T11MCPClient):
       2. Connects to the MCP server with the resulting Bearer token
 
     On tool calls:
-      - Automatically retries with a refreshed token on 401 responses
+      - Refreshes the token and reconnects before expiry
     """
 
     def __init__(self, mcp_server_url: str) -> None:
@@ -27,33 +28,62 @@ class OauthHttpMCPClient(T11MCPClient):
         self.token_manager = OAuthTokenManager()
         self._streams_context = None
         self._session_context = None
+        self._exit_stack = AsyncExitStack()
+        self._http_client: httpx.AsyncClient | None = None
         self.session: ClientSession | None = None
 
     async def __aenter__(self):
-        #TODO:
-        # 1. Authenticate via browser PKCE flow using `self.token_manager`
-        # 2. Get auth headers from the token manager and create an `httpx.AsyncClient` with them
-        # 3. Set up `streamable_http_client`, enter it to get streams, create and enter a `ClientSession`,
-        #    initialize the session, and print the result as indented JSON
-        # 4. Return `self`
-        raise NotImplementedError()
+        await self.token_manager.authenticate()
+        await self._connect()
+        return self
 
     async def __aexit__(self, exc_type, exc_val, exc_tb):
-        #TODO:
-        # 1. If session context exists — exit it, passing through the exception info
-        # 2. If streams context exists — exit it, passing through the exception info
-        raise NotImplementedError()
+        try:
+            return await self._exit_stack.__aexit__(exc_type, exc_val, exc_tb)
+        finally:
+            self.session = None
+            self._http_client = None
+
+    async def _connect(self) -> None:
+        self._exit_stack = AsyncExitStack()
+        try:
+            http_client = await self._exit_stack.enter_async_context(
+                httpx.AsyncClient(headers=await self.token_manager.auth_headers())
+            )
+            self._http_client = http_client
+            self._streams_context = streamable_http_client(
+                self.mcp_server_url, http_client=http_client
+            )
+            read_stream, write_stream, _ = await self._exit_stack.enter_async_context(
+                self._streams_context
+            )
+            self._session_context = ClientSession(read_stream, write_stream)
+            self.session = await self._exit_stack.enter_async_context(self._session_context)
+            init_result = await self.session.initialize()
+            print(init_result.model_dump_json(indent=2))
+        except BaseException:
+            self.session = None
+            self._http_client = None
+            await self._exit_stack.aclose()
+            raise
 
     async def get_tools(self) -> list[dict[str, Any]]:
         """Get available tools from MCP server"""
         if not self.session:
             raise RuntimeError("MCP client not connected")
 
-        #TODO:
-        # 1. Fetch available tools from the session
-        # 2. Return them as a list of dicts in the OpenAI function-calling format:
-        #    {"type": "function", "function": {"name": ..., "description": ..., "parameters": ...}}
-        raise NotImplementedError()
+        result = await self.session.list_tools()
+        return [
+            {
+                "type": "function",
+                "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.inputSchema,
+                },
+            }
+            for tool in result.tools
+        ]
 
     async def call_tool(self, tool_name: str, tool_args: dict[str, Any]) -> Any:
         """
@@ -65,26 +95,34 @@ class OauthHttpMCPClient(T11MCPClient):
 
         print(f"    🔧 Calling `{tool_name}` with {tool_args}")
 
-        #TODO:
-        # 1. Check if the token is expired via `self.token_manager.is_token_expired()`
-        #    If so, print a refresh message and call `self._reconnect_with_fresh_token()`
-        # 2. Return the result of `await self._do_call_tool(tool_name, tool_args)`
-        raise NotImplementedError()
+        if self.token_manager.is_token_expired():
+            print("    🔄 Token is expiring; reconnecting...")
+            await self._reconnect_with_fresh_token()
+        return await self._do_call_tool(tool_name, tool_args)
 
     async def _do_call_tool(self, tool_name: str, tool_args: dict[str, Any]) -> Any:
-        #TODO:
-        # 1. Call the tool on the session and assign the result to `tool_result: CallToolResult`
-        # 2. If `tool_result.content` is empty — return `"No content returned from tool"`
-        # 3. Get the first element, print it with prefix `"    ⚙️: "`, then return its `.text`
-        #    if it's a `TextContent`, otherwise return `str(content)`
-        raise NotImplementedError()
+        if not self.session:
+            raise RuntimeError("MCP client not connected")
+        tool_result: CallToolResult = await self.session.call_tool(tool_name, tool_args)
+        if not tool_result.content:
+            raise RuntimeError("Tool returned no content")
+        content = tool_result.content[0]
+        print(f"    ⚙️: {content}")
+        text = content.text if isinstance(content, TextContent) else str(content)
+        if tool_result.isError:
+            raise RuntimeError(f"Tool error: {text}")
+        return text
 
     async def _reconnect_with_fresh_token(self) -> None:
         """Refresh OAuth token and re-establish the MCP session with the new token"""
-        #TODO:
-        # 1. Refresh the token via `self.token_manager.refresh()`
-        # 2. Tear down the existing session and streams contexts (exit both if they exist)
-        # 3. Get new auth headers, create a new `httpx.AsyncClient`, set up a new
-        #    `streamable_http_client`, enter it, create and enter a new `ClientSession`,
-        #    initialize it, then print "    ✅ Reconnected with fresh token"
-        raise NotImplementedError()
+        await self.token_manager.refresh()
+        if self._http_client is None:
+            raise RuntimeError("MCP HTTP client not connected")
+        self._http_client.headers.update(await self.token_manager.auth_headers())
+        try:
+            await self._exit_stack.aclose()
+        finally:
+            self.session = None
+            self._http_client = None
+        await self._connect()
+        print("    ✅ Reconnected with fresh token")
